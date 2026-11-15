@@ -16,7 +16,7 @@ from benchmarking import (
 
 st.set_page_config(
     page_title="AlgoBench | Performance Lab",
-    page_icon="⚡",
+    page_icon="💫",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -868,6 +868,12 @@ if "bright_theme" not in st.session_state:
 if "current_page" not in st.session_state:
     st.session_state.current_page = NAV_ITEMS[0]
 
+# Custom sidebar navigation keeps its last clicked value across reruns. Rotate
+# its widget key when another control navigates to a page programmatically,
+# otherwise the stale "History" value can immediately undo that navigation.
+if "nav_widget_generation" not in st.session_state:
+    st.session_state.nav_widget_generation = 0
+
 
 # Theme palette
 if st.session_state.bright_theme:
@@ -1354,12 +1360,58 @@ div.stButton > button:hover {
     box-shadow: 0 5px 22px __BUTTON_GLOW__;
 }
 
-/* Run Benchmark: keep this button label black in both bright and dark themes. */
-.st-key-prepare_benchmark_configuration button,
-.st-key-prepare_benchmark_configuration button p,
-.st-key-prepare_benchmark_configuration button:hover,
-.st-key-prepare_benchmark_configuration button:hover p {
+/* Green action buttons use black text, including disabled GNUplot buttons.
+   Download buttons have their own contrasting style below. */
+div.stButton > button,
+div.stButton > button:hover,
+div.stButton > button:focus,
+div.stButton > button:disabled,
+div.stButton > button * {
     color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    opacity: 1 !important;
+}
+div.stButton > button:disabled {
+    filter: saturate(.68);
+    cursor: not-allowed;
+    border-color: var(--border);
+}
+div.stButton > button:focus-visible,
+div.stDownloadButton > button:focus-visible {
+    outline: 3px solid var(--text) !important;
+    outline-offset: 2px;
+}
+
+/* CSV/experiment downloads: readable dark-on-light in bright theme and
+   light-on-dark in dark theme, regardless of Streamlit's button variant. */
+div.stDownloadButton > button,
+div.stDownloadButton > button:hover,
+div.stDownloadButton > button:focus {
+    background: var(--panel-raised) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    min-height: 43px;
+    transition: background .2s ease, border-color .2s ease,
+                box-shadow .2s ease;
+}
+div.stDownloadButton > button,
+div.stDownloadButton > button *,
+div.stDownloadButton > button:hover,
+div.stDownloadButton > button:hover * {
+    color: var(--text) !important;
+    -webkit-text-fill-color: var(--text) !important;
+    opacity: 1 !important;
+}
+div.stDownloadButton > button:hover {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    box-shadow: 0 5px 18px __BUTTON_GLOW__;
+}
+div.stDownloadButton > button:disabled {
+    background: var(--panel-raised) !important;
+    border-color: var(--border) !important;
+    cursor: not-allowed;
 }
 div[data-baseweb="select"] > div,
 [data-baseweb="input"] > div {
@@ -1508,6 +1560,184 @@ button[data-testid="stSidebarCollapsedControl"]::after {
 @media (prefers-reduced-motion: reduce) {
     [data-testid="stAppViewContainer"] > .main {
         animation: none !important;
+    }
+}
+
+/* App2's magnetic metric hover, shared by every page displaying metrics. */
+[data-testid="stMetric"] {
+    position: relative;
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+    transition: transform 360ms cubic-bezier(.2,.75,.25,1),
+                box-shadow 360ms ease, border-color 240ms ease;
+}
+[data-testid="stMetric"].is-magnetic {
+    transition: transform 75ms linear, box-shadow 90ms ease,
+                border-color 160ms ease;
+    border-color: var(--accent);
+}
+
+/* App2's pointer-following glowing perimeter on domain cards. */
+@property --domain-border-angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 180deg;
+}
+.ab-domain-card {
+    --domain-border-angle: 180deg;
+    isolation: isolate;
+    overflow: visible !important;
+    transition: transform 260ms cubic-bezier(.2,.75,.25,1),
+                box-shadow 260ms ease, border-color 220ms ease,
+                --domain-border-angle 110ms ease-out;
+}
+.ab-domain-card::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    z-index: 2;
+    padding: 4px;
+    border-radius: 17px;
+    pointer-events: none;
+    opacity: 0;
+    background: conic-gradient(
+        from calc(var(--domain-border-angle) - 34deg),
+        transparent 0deg, transparent 18deg,
+        color-mix(in srgb, var(--accent) 16%, transparent) 28deg,
+        color-mix(in srgb, var(--accent) 55%, transparent) 38deg,
+        var(--accent) 47deg,
+        color-mix(in srgb, var(--accent) 76%, white) 52deg,
+        var(--accent) 57deg,
+        color-mix(in srgb, var(--accent) 35%, transparent) 66deg,
+        transparent 80deg, transparent 360deg
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box,
+                  linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box,
+          linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 45%, transparent));
+    transition: opacity 180ms ease;
+}
+.ab-domain-card.is-domain-hover::before { opacity: 1; }
+.ab-domain-card.is-domain-hover {
+    border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+    box-shadow: var(--shadow),
+                0 8px 22px color-mix(in srgb, var(--accent) 13%, transparent);
+    transform: translateY(-2px);
+}
+
+/* The Benchmark/Profile/Visualize and profiler cards share a sparkle border. */
+.ab-pipeline-card {
+    isolation: isolate;
+    min-height: 150px;
+    transition: transform 260ms ease, border-color 260ms ease,
+                box-shadow 260ms ease;
+}
+.ab-pipeline-card .ab-pipeline-content { position: relative; z-index: 2; }
+.ab-pipeline-card .ab-sparkle-canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: .75;
+    transition: opacity 300ms ease;
+}
+.ab-pipeline-card:hover {
+    border-color: color-mix(in srgb, var(--accent) 72%, var(--border));
+    box-shadow: 0 12px 30px rgba(0,0,0,.075), var(--shadow);
+}
+.ab-pipeline-card:hover .ab-sparkle-canvas { opacity: 1; }
+
+/* The configuration intro reveals subtle code texture under the cursor. */
+.ab-evervault-card { isolation: isolate; }
+.ab-evervault-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    background: radial-gradient(260px circle at var(--ev-x, 50%) var(--ev-y, 50%),
+        color-mix(in srgb, var(--accent) 17%, transparent), transparent 76%);
+    transition: opacity 280ms ease;
+}
+.ab-evervault-card.is-evervault-active::before { opacity: 1; }
+.ab-evervault-card .ab-evervault-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+}
+.ab-evervault-card .ab-evervault-content { position: relative; z-index: 2; }
+.ab-evervault-card.is-evervault-active {
+    border-color: var(--accent);
+    box-shadow: var(--shadow), 0 12px 34px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Responsive sizing without interfering with the sidebar's compact logo row. */
+html, body, .stApp { max-width: 100%; }
+[data-testid="stAppViewContainer"] > .main .block-container,
+[data-testid="stAppViewContainer"] > .main [data-testid="stHorizontalBlock"],
+[data-testid="stAppViewContainer"] > .main [data-testid="stColumn"] {
+    min-width: 0;
+}
+[data-testid="stDataFrame"], [data-testid="stPlotlyChart"],
+[data-testid="stImage"], .ab-card { max-width: 100%; }
+.ab-title, .ab-description, .ab-hero-sub { overflow-wrap: break-word; }
+
+@media (max-width: 1000px) {
+    [data-testid="stAppViewContainer"] > .main .block-container {
+        padding-left: clamp(1rem, 3vw, 2rem);
+        padding-right: clamp(1rem, 3vw, 2rem);
+    }
+    /* Prevent three/four-wide rows from becoming unreadably narrow. */
+    [data-testid="stAppViewContainer"] > .main [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap;
+    }
+    [data-testid="stAppViewContainer"] > .main [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        flex: 1 1 240px;
+        max-width: 100%;
+    }
+}
+@media (max-width: 640px) {
+    [data-testid="stAppViewContainer"] > .main .block-container {
+        padding: 1.3rem .85rem 3rem;
+    }
+    [data-testid="stAppViewContainer"] > .main [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+    .ab-hero { padding: 25px 20px; margin: 12px 0 23px; }
+    .ab-hero-title {
+        font-size: clamp(32px, 9vw, 46px);
+        letter-spacing: -1.1px;
+    }
+    .ab-hero-sub { font-size: 13px; }
+    .ab-card { padding: 18px; margin-bottom: 12px; }
+    .ab-pipeline-card { min-height: 0; }
+    [data-testid="stMetric"] { padding: 15px 17px; }
+    [data-testid="stMetricValue"] { font-size: clamp(1.6rem, 7vw, 2.4rem) !important; }
+    h1 { font-size: clamp(1.9rem, 8vw, 2.5rem) !important; }
+    h2, h3 { overflow-wrap: anywhere; }
+    [data-testid="stDataFrame"] { overflow-x: auto; }
+    div.stButton > button, div.stDownloadButton > button { min-height: 48px; }
+    [data-testid="stSidebarCollapsedControl"] { top: 9px !important; left: 9px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-testid="stMetric"], .ab-domain-card,
+    .ab-domain-card::before, .ab-pipeline-card,
+    .ab-pipeline-card .ab-sparkle-canvas, .ab-evervault-card::before {
+        transition: none !important;
+        transform: none !important;
     }
 }
 
@@ -1682,7 +1912,7 @@ with st.sidebar:
         text=theme["text"],
         muted=theme["muted"],
         accent=theme["accent"],
-        key="sidebar_nav_roll",
+        key=f"sidebar_nav_roll_{st.session_state.nav_widget_generation}",
         default=None,
         scrolling=False
     )
@@ -1926,13 +2156,15 @@ if page == "Overview":
         "Standard and Strassen Multiplication", "O(n³)")
     ]
 
-    cols = st.columns(3)
+    # Keep domain order consistent when columns stack on a narrow screen.
+    domain_rows = [st.columns(3), st.columns(3)]
 
     for i, (number,icon,title,desc,complexity) in enumerate(categories):
 
-        with cols[i % 3]:
+        row_index, column_index = divmod(i, 3)
+        with domain_rows[row_index][column_index]:
             st.markdown(f"""
-            <div class="ab-card">
+            <div class="ab-card ab-domain-card" data-domain="{title}">
                 <div class="ab-label">DOMAIN {number}</div>
                 <div class="ab-icon">{icon}</div>
                 <div class="ab-title">
@@ -2021,36 +2253,42 @@ if page == "Overview":
 
     with p1:
         st.markdown("""
-        <div class="ab-card">
-            <div class="ab-label">01 / EXECUTION</div>
-            <div class="ab-title">Benchmark</div>
-            <div class="ab-description">
-                Generate datasets and execute algorithms
-                across different input sizes.
+        <div class="ab-card ab-pipeline-card">
+            <div class="ab-pipeline-content">
+                <div class="ab-label">01 / EXECUTION</div>
+                <div class="ab-title">Benchmark</div>
+                <div class="ab-description">
+                    Generate datasets and execute algorithms
+                    across different input sizes.
+                </div>
             </div>
         </div>
         """, unsafe_allow_html=True)
 
     with p2:
         st.markdown("""
-        <div class="ab-card">
-            <div class="ab-label">02 / INVESTIGATION</div>
-            <div class="ab-title">Profile</div>
-            <div class="ab-description">
-                Inspect execution time, memory allocation
-                and computational bottlenecks.
+        <div class="ab-card ab-pipeline-card">
+            <div class="ab-pipeline-content">
+                <div class="ab-label">02 / INVESTIGATION</div>
+                <div class="ab-title">Profile</div>
+                <div class="ab-description">
+                    Inspect execution time, memory allocation
+                    and computational bottlenecks.
+                </div>
             </div>
         </div>
         """, unsafe_allow_html=True)
 
     with p3:
         st.markdown("""
-        <div class="ab-card">
-            <div class="ab-label">03 / INTELLIGENCE</div>
-            <div class="ab-title">Visualize</div>
-            <div class="ab-description">
-                Compare performance trends and
-                analyze algorithmic efficiency.
+        <div class="ab-card ab-pipeline-card">
+            <div class="ab-pipeline-content">
+                <div class="ab-label">03 / INTELLIGENCE</div>
+                <div class="ab-title">Visualize</div>
+                <div class="ab-description">
+                    Compare performance trends and
+                    analyze algorithmic efficiency.
+                </div>
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -2064,12 +2302,14 @@ elif page == "Run Benchmark":
     st.caption("Design and configure your algorithm performance experiment.")
 
     st.markdown("""
-    <div class="ab-card">
-        <div class="ab-label">EXPERIMENT CONTROL CENTER</div>
-        <div class="ab-title">Configure your workload</div>
-        <div class="ab-description">
-            Select algorithms, define dataset characteristics and
-            configure execution parameters before benchmarking.
+    <div class="ab-card ab-evervault-card" id="ab-workload-evervault-card">
+        <div class="ab-evervault-content">
+            <div class="ab-label">EXPERIMENT CONTROL CENTER</div>
+            <div class="ab-title">Configure your workload</div>
+            <div class="ab-description">
+                Select algorithms, define dataset characteristics and
+                configure execution parameters before benchmarking.
+            </div>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -2515,24 +2755,28 @@ elif page == "Profiler":
 
     with c1:
         st.markdown("""
-        <div class="ab-card">
-            <div class="ab-label">RUNTIME ANALYSIS</div>
-            <div class="ab-title">cProfile / pstats</div>
-            <div class="ab-description">
-                Identify expensive functions, call counts
-                and cumulative execution time.
+        <div class="ab-card ab-pipeline-card">
+            <div class="ab-pipeline-content">
+                <div class="ab-label">RUNTIME ANALYSIS</div>
+                <div class="ab-title">cProfile / pstats</div>
+                <div class="ab-description">
+                    Identify expensive functions, call counts
+                    and cumulative execution time.
+                </div>
             </div>
         </div>
         """, unsafe_allow_html=True)
 
     with c2:
         st.markdown("""
-        <div class="ab-card">
-            <div class="ab-label">MEMORY ANALYSIS</div>
-            <div class="ab-title">tracemalloc</div>
-            <div class="ab-description">
-                Inspect Python memory allocations
-                and identify memory-intensive operations.
+        <div class="ab-card ab-pipeline-card">
+            <div class="ab-pipeline-content">
+                <div class="ab-label">MEMORY ANALYSIS</div>
+                <div class="ab-title">tracemalloc</div>
+                <div class="ab-description">
+                    Inspect Python memory allocations
+                    and identify memory-intensive operations.
+                </div>
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -2678,11 +2922,261 @@ elif page == "History":
         if st.button("Load into Compare Results", use_container_width=True):
             st.session_state["benchmark_results"] = history_rows
             st.session_state["benchmark_csv_path"] = selected_history
+            # Previous plot images belong to the previous experiment.
+            st.session_state.pop("gnuplot_images", None)
+            st.session_state.pop("gnuplot_jobs", None)
             st.session_state["current_page"] = "Compare Results"
+            st.session_state["nav_widget_generation"] += 1
+            st.session_state["page_transition_enter"] = True
             st.rerun()
 
 
 # FOOTER
+
+# Presentation-only interactions. This component only adds pointer effects to
+# cards already rendered by Streamlit; it does not change application state,
+# routing, benchmark inputs, saved experiments, or results.
+components.html(
+    """
+    <script>
+    (() => {
+        let host, doc;
+        try {
+            host = window.parent;
+            doc = host.document;
+        } catch (error) {
+            return;
+        }
+
+        const finePointer = host.matchMedia('(hover: hover) and (pointer: fine)').matches;
+        const reduceMotion = host.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        function attachMetric(card) {
+            if (card.dataset.magneticReady === 'true') return;
+            card.dataset.magneticReady = 'true';
+            if (!finePointer || reduceMotion) return;
+
+            function move(event) {
+                const rect = card.getBoundingClientRect();
+                if (!rect.width || !rect.height) return;
+                const nx = (event.clientX - rect.left) / rect.width * 2 - 1;
+                const ny = (event.clientY - rect.top) / rect.height * 2 - 1;
+                const x = Math.max(-1, Math.min(1, nx));
+                const y = Math.max(-1, Math.min(1, ny));
+
+                card.classList.add('is-magnetic');
+                card.style.transform =
+                    'perspective(900px) rotateX(' + (-y * 5.5).toFixed(2) +
+                    'deg) rotateY(' + (x * 6.5).toFixed(2) +
+                    'deg) translateY(-4px) scale(1.008)';
+                card.style.boxShadow = (-x * 13).toFixed(1) + 'px ' +
+                    (13 - y * 8).toFixed(1) +
+                    'px 30px rgba(0,0,0,.16), var(--shadow)';
+            }
+            function reset() {
+                card.classList.remove('is-magnetic');
+                card.style.transform = '';
+                card.style.boxShadow = '';
+            }
+            card.addEventListener('pointermove', move, {passive: true});
+            card.addEventListener('pointerleave', reset, {passive: true});
+            card.addEventListener('pointercancel', reset, {passive: true});
+        }
+
+        function attachDomain(card) {
+            if (card.dataset.domainRingReady === 'true') return;
+            card.dataset.domainRingReady = 'true';
+            if (!finePointer || reduceMotion) return;
+
+            function follow(event) {
+                if (event.pointerType && event.pointerType !== 'mouse') {
+                    reset();
+                    return;
+                }
+                const rect = card.getBoundingClientRect();
+                const dx = event.clientX - rect.left - rect.width / 2;
+                const dy = event.clientY - rect.top - rect.height / 2;
+                const angle = (Math.atan2(dy, dx) * 180 / Math.PI + 450) % 360;
+                card.style.setProperty('--domain-border-angle', angle.toFixed(2) + 'deg');
+                card.classList.add('is-domain-hover');
+            }
+            function reset() {
+                card.classList.remove('is-domain-hover');
+                card.style.setProperty('--domain-border-angle', '180deg');
+            }
+            card.addEventListener('pointerenter', follow, {passive: true});
+            card.addEventListener('pointermove', follow, {passive: true});
+            card.addEventListener('pointerleave', reset, {passive: true});
+            card.addEventListener('pointercancel', reset, {passive: true});
+        }
+
+        function attachSparkles(card) {
+            if (card.dataset.sparklesReady === 'true') return;
+            card.dataset.sparklesReady = 'true';
+            if (!finePointer || reduceMotion) return;
+
+            const canvas = doc.createElement('canvas');
+            canvas.className = 'ab-sparkle-canvas';
+            canvas.setAttribute('aria-hidden', 'true');
+            card.insertBefore(canvas, card.firstChild);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            const accent = host.getComputedStyle(card).getPropertyValue('--accent').trim() || '#68764B';
+            const particles = Array.from({length: 28}, (_, index) => ({
+                offset: Math.random(),
+                speed: (.008 + Math.random() * .018) * (index % 2 ? 1 : -1),
+                radius: index % 7 === 0 ? 1.3 : .7 + Math.random() * .3,
+                phase: Math.random() * Math.PI * 2
+            }));
+            let width = 1, height = 1, animation = 0, active = false;
+
+            function resize() {
+                const rect = card.getBoundingClientRect();
+                width = Math.max(1, rect.width);
+                height = Math.max(1, rect.height);
+                const dpr = Math.min(host.devicePixelRatio || 1, 2);
+                canvas.width = Math.round(width * dpr);
+                canvas.height = Math.round(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                draw(0);
+            }
+            function draw(milliseconds) {
+                if (!card.isConnected) return;
+                ctx.clearRect(0, 0, width, height);
+                const inset = 9;
+                const w = Math.max(1, width - inset * 2);
+                const h = Math.max(1, height - inset * 2);
+                const perimeter = 2 * (w + h);
+                const seconds = milliseconds / 1000;
+
+                particles.forEach((p) => {
+                    const ratio = ((p.offset + seconds * p.speed) % 1 + 1) % 1;
+                    const distance = ratio * perimeter;
+                    let x, y;
+                    if (distance < w) {
+                        x = inset + distance; y = inset;
+                    } else if (distance < w + h) {
+                        x = inset + w; y = inset + distance - w;
+                    } else if (distance < 2 * w + h) {
+                        x = inset + 2 * w + h - distance; y = inset + h;
+                    } else {
+                        x = inset; y = inset + perimeter - distance;
+                    }
+                    const twinkle = .65 + .35 * Math.sin(seconds * 2 + p.phase);
+                    ctx.globalAlpha = (active ? .33 : .15) * twinkle;
+                    ctx.fillStyle = accent;
+                    ctx.shadowColor = accent;
+                    ctx.shadowBlur = active ? 5 : 2;
+                    ctx.beginPath();
+                    ctx.arc(x, y, p.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                ctx.globalAlpha = 1;
+                ctx.shadowBlur = 0;
+                if (active && !doc.hidden) {
+                    animation = host.requestAnimationFrame(draw);
+                } else {
+                    animation = 0;
+                }
+            }
+            function enter() {
+                if (active) return;
+                active = true;
+                if (!animation) animation = host.requestAnimationFrame(draw);
+            }
+            function leave() {
+                active = false;
+                if (animation) host.cancelAnimationFrame(animation);
+                animation = 0;
+                draw(0);
+            }
+            resize();
+            if (host.ResizeObserver) new host.ResizeObserver(resize).observe(card);
+            card.addEventListener('pointerenter', enter, {passive: true});
+            card.addEventListener('pointerleave', leave, {passive: true});
+            card.addEventListener('pointercancel', leave, {passive: true});
+        }
+
+        function attachCodeReveal(card) {
+            if (card.dataset.evervaultReady === 'true') return;
+            card.dataset.evervaultReady = 'true';
+            if (!finePointer || reduceMotion) return;
+
+            const canvas = doc.createElement('canvas');
+            canvas.className = 'ab-evervault-canvas';
+            canvas.setAttribute('aria-hidden', 'true');
+            card.insertBefore(canvas, card.firstChild);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            let width = 1, height = 1, dpr = 1;
+            const glyphs = '01ABCDEF<>/[]{}#$%';
+            let paintPending = false;
+            let pointerX = 0, pointerY = 0;
+
+            function resize() {
+                const rect = card.getBoundingClientRect();
+                width = Math.max(1, rect.width);
+                height = Math.max(1, rect.height);
+                dpr = Math.min(host.devicePixelRatio || 1, 2);
+                canvas.width = Math.round(width * dpr);
+                canvas.height = Math.round(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+            function paint() {
+                paintPending = false;
+                ctx.clearRect(0, 0, width, height);
+                ctx.font = '10px ui-monospace, Consolas, monospace';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = host.getComputedStyle(card).getPropertyValue('--accent').trim() || '#68764B';
+                for (let x = 12; x < width; x += 16) {
+                    for (let y = 12; y < height; y += 18) {
+                        const distance = Math.hypot(x - pointerX, y - pointerY);
+                        const alpha = Math.max(0, 1 - distance / 205) * .13;
+                        if (alpha < .008) continue;
+                        ctx.globalAlpha = alpha;
+                        ctx.fillText(glyphs[(x * 7 + y * 11) % glyphs.length | 0], x, y);
+                    }
+                }
+                ctx.globalAlpha = 1;
+            }
+            function follow(event) {
+                const rect = card.getBoundingClientRect();
+                pointerX = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+                pointerY = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+                card.style.setProperty('--ev-x', (pointerX / rect.width * 100).toFixed(1) + '%');
+                card.style.setProperty('--ev-y', (pointerY / rect.height * 100).toFixed(1) + '%');
+                card.classList.add('is-evervault-active');
+                if (!paintPending) {
+                    paintPending = true;
+                    host.requestAnimationFrame(paint);
+                }
+            }
+            function leave() {
+                card.classList.remove('is-evervault-active');
+                ctx.clearRect(0, 0, width, height);
+            }
+            resize();
+            if (host.ResizeObserver) new host.ResizeObserver(resize).observe(card);
+            card.addEventListener('pointerenter', follow, {passive: true});
+            card.addEventListener('pointermove', follow, {passive: true});
+            card.addEventListener('pointerleave', leave, {passive: true});
+            card.addEventListener('pointercancel', leave, {passive: true});
+        }
+
+        function attachVisuals() {
+            doc.querySelectorAll('[data-testid="stMetric"]').forEach(attachMetric);
+            doc.querySelectorAll('.ab-domain-card').forEach(attachDomain);
+            doc.querySelectorAll('.ab-pipeline-card').forEach(attachSparkles);
+            doc.querySelectorAll('.ab-evervault-card').forEach(attachCodeReveal);
+        }
+        [80, 240, 550, 1050].forEach((delay) => host.setTimeout(attachVisuals, delay));
+    })();
+    </script>
+    """,
+    height=0,
+    scrolling=False
+)
 
 st.markdown("<br><br>", unsafe_allow_html=True)
 st.markdown(f"""
